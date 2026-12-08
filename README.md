@@ -1,78 +1,78 @@
-# Radware-CWAAP-Splunk-Event-Collector
+# Radware CWAAP Event Collector for Splunk
 
-## Overview
+Source code of the Splunk add-on **Radware CWAAP Event Collector** ([Splunkbase app 7857](https://splunkbase.splunk.com/app/7857)).
 
-Radware Cloud WAF event collector allows you to automatically collect all security events from the Cloud WAF portal. It uses API calls to retrieve events directly without relying on any external tools. This repository provides an updated Python codebase with enhanced error handling, structured logging, and proxy support.
+The add-on collects Radware Cloud WAAP security events through the Radware Cloud API and indexes them in Splunk as JSON events. It can also collect the portal audit log.
 
-## Installation and Setup
+Current version: **1.0.4**. Release notes are in [package/README.txt](package/README.txt).
 
-1. **Install the Splunk App**:
-   - Place the app folder into Splunk's `etc/apps` directory (or install via UI). Restart Splunk if needed.
+## What it collects
 
-2. **Create a New Input**:
-   - Under the app's configuration, go to 'Inputs' and click on 'Create New Input.'
-   - Enter the credentials of the Cloud WAF API user (email and password).
-   - Provide an Input Name and set the Interval for data collection (in seconds).
-   - Select the event types you wish to collect (WAF events, DDoS events, Bot events, and/or User Activity).
+| Log type | Sourcetype and source | Radware Cloud API |
+|---|---|---|
+| WAF | `radware:cwaap:waf` | `POST /mgmt/monitor/reporter/reports-ext/APPWALL_REPORTS` |
+| WebDDoS | `radware:cwaap:webddos` | `POST /mgmt/monitor/reporter/reports-ext/L7_DDOS_ATTACK_REPORT` |
+| Audit | `radware:cwaap:audit` | `POST /v1/userActivityLogs/reports/` |
 
-3. **Optional Configuration**:
-   - In the Configuration tab, manage your log level (default is `INFO`).
-   - If needed, configure the proxy details (`proxy_ip` and `proxy_port`).
+All calls go to `https://api.radwarecloud.app`. The audit log holds Application Protection activity, such as changes to applications, CDN and API protection settings. Console logins and API key changes are not available through the API.
 
-4. **Verify Event Collection**:
-   - Use Splunk's Search & Reporting interface to verify events are being ingested properly.
-   - For instance, run a simple `index=<your_index> sourcetype=<your_sourcetype>` to see if data is present.
+## Install and configure
 
-## Features
+1. Install the add-on from Splunkbase, or upload the package from the [Releases](https://github.com/SeanGit95/Radware-CWAAP-Splunk-Event-Collector/releases) page.
+2. In the add-on, open **Inputs** and create an input:
+   - **Application Protection ID**: in the Cloud portal, Accounts > API Keys > Account ID Details.
+   - **API Key**: created under Accounts > API Keys. Splunk stores it encrypted.
+   - **Log types**: WAF, WebDDoS and Audit.
+   - **Interval**: 300 seconds is recommended.
+   - **Index**.
+   - Optional: the initial look-back and the maximum back-fill, in minutes.
+3. Optional: set a proxy and the log level under **Configuration**.
 
-- **Proxy Support**: The collector can be configured to use an HTTPS proxy if required. Set `proxy_ip` and `proxy_port` accordingly.
-- **Multiple Event Types**: Collects data for WAF, DDoS, Bot, and User Activity logs.
-- **Enhanced Logging**: Uses Python’s logging module for better debugging. Adjust the logging level (e.g., DEBUG, INFO) in Splunk’s Configuration.
-- **Session & Authorization Handling**: Automatically manages session tokens and Okta authorization.
-- **Last Run Time Tracking**: Keeps track of the last run time in a local file (`/opt/splunk/var/log/splunk/last_run_time.txt`) to avoid duplicating events.
+The add-on keeps a checkpoint per input and log type in the Splunk KV store.
 
-## Configuration Details
+## Repository layout
 
-- **Proxy Configuration**:
-  - `proxy_ip` and `proxy_port` must both be set to non-default values (`0.0.0.0` and `0`) to enable proxy usage.
-  - If either is left at default, no proxy is used.
+- `globalConfig.json`: the UCC configuration (inputs, configuration pages, version).
+- `package/`: the add-on source. The collector is `package/bin/input_module_event_collector.py`. `package/bin/event_collector_helper.py` connects it to the UCC framework.
+- `build.py`: builds, cleans, packages and inspects the add-on.
+- `tests/`: offline tests against a mocked API.
 
-- **Credentials**:
-  - Required parameters: `email_address` and `password` (for Cloud WAF API user).
-  - The collector obtains both a session token and an authorization (Bearer) token automatically.
+## Build
 
-- **Event Collection**:
-  - The collector retrieves events in a time window from the previous run time to the current time.
-  - You can collect multiple event types simultaneously by selecting them in the input configuration.
-  - Event types:
-    - `waf_events`: Security events from WAF modules
-    - `ddos_events`: DDoS security events
-    - `bot_events`: Bot attack events
-    - `user_activity`: User Activity logs
+You need a Python 3.12 virtual environment with `splunk-add-on-ucc-framework` 6.6.0 and `splunk-appinspect`. By default `build.py` uses `.venv` next to it. Set `UCC_VENV` to use another one.
 
-- **File-Based Tracking**:
-  - The collector stores a timestamp of its last successful run in `/opt/splunk/var/log/splunk/last_run_time.txt`.
-  - If more than 10 minutes have passed since the last run, the collector automatically resets the time window.
+ucc-gen 6.6.0 upgrades pip before it installs the libraries, and it fails with pip 26. `build.py` therefore sets `PIP_CONSTRAINT` to `pip-constraint.txt`, which keeps pip at 25.2.
 
-## Error Handling
+Windows (PowerShell):
 
-- The collector logs detailed error messages if API requests fail or return unexpected responses (e.g., status codes other than 200).
-- All errors are logged to help you quickly identify issues (e.g., invalid credentials, proxy issues, etc.).
+```
+py -3.12 -m venv .venv
+.venv\Scripts\python -m pip install pip==25.2 splunk-add-on-ucc-framework==6.6.0 splunk-appinspect
+.venv\Scripts\python build.py
+```
 
-## Usage
+Linux or macOS:
 
-1. **Start the Collection**:
-   - Once the input is created, Splunk will automatically schedule the collector to run at your chosen interval.
-   - Confirm events are ingested by checking your Splunk search results.
+```
+python3.12 -m venv .venv
+.venv/bin/python -m pip install pip==25.2 splunk-add-on-ucc-framework==6.6.0 splunk-appinspect
+.venv/bin/python build.py
+```
 
-2. **Adjust Logging**:
-   - Use the Configuration tab in Splunk or edit the app’s config file to switch between DEBUG, INFO, WARN, or ERROR.
+The package is written to `dist/`, with the AppInspect reports next to it. Add `--skip-inspect` to skip AppInspect.
 
-3. **Troubleshooting**:
-   - Check Splunk’s internal logs (e.g., `splunkd.log`) and the logs from this app if no data appears.
-   - Verify your Cloud WAF credentials and ensure that the user has the correct privileges.
-   - If using a proxy, confirm that the proxy is reachable.
+## Tests
 
-## Contributing
+The tests need Python 3.9 or later with `requests`. They use a mocked API and no network.
 
-Feel free to submit issues or pull requests to improve functionality or resolve bugs. This code is provided as-is and is maintained by the community.
+```
+python tests/test_collector_1_0_3.py
+```
+
+## Legacy collector
+
+The earlier collector for the legacy Cloud WAF portal (email and password sign-in) is kept on the [Radware-CWAF-Splunk-Collector](https://github.com/SeanGit95/Radware-CWAAP-Splunk-Event-Collector/tree/Radware-CWAF-Splunk-Collector) branch.
+
+## License
+
+MIT. See [LICENSE](LICENSE).

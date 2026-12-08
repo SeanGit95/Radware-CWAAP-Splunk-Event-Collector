@@ -1,0 +1,252 @@
+{
+    "meta": {
+        "name": "TA-radware-cwaap-event-collector",
+        "restRoot": "TA_radware_cwaap_event_collector",
+        "version": "1.0.4",
+        "displayName": "Radware CWAAP Event Collector",
+        "schemaVersion": "0.0.10",
+        "supportedPythonVersion": [
+            "3.9",
+            "3.13"
+        ],
+        "supportedThemes": [
+            "light",
+            "dark"
+        ]
+    },
+    "pages": {
+        "configuration": {
+            "title": "Configuration",
+            "description": "Proxy and logging settings for the Radware CWAAP Event Collector",
+            "tabs": [
+                {
+                    "type": "proxyTab",
+                    "proxy_type": true,
+                    "username": true,
+                    "password": true,
+                    "dns_resolution": true
+                },
+                {
+                    "type": "loggingTab"
+                }
+            ]
+        },
+        "inputs": {
+            "title": "Inputs",
+            "description": "Each input polls one Radware CWAAP account. Select WAF, WebDDoS and/or Audit (portal user-activity log).",
+            "table": {
+                "actions": [
+                    "edit",
+                    "delete",
+                    "clone"
+                ],
+                "header": [
+                    {
+                        "label": "Name",
+                        "field": "name"
+                    },
+                    {
+                        "label": "Log types",
+                        "field": "log_type"
+                    },
+                    {
+                        "label": "Interval",
+                        "field": "interval"
+                    },
+                    {
+                        "label": "Index",
+                        "field": "index"
+                    },
+                    {
+                        "label": "Status",
+                        "field": "disabled"
+                    }
+                ],
+                "moreInfo": [
+                    {
+                        "label": "Name",
+                        "field": "name"
+                    },
+                    {
+                        "label": "Application Protection ID",
+                        "field": "account_id"
+                    },
+                    {
+                        "label": "Log types",
+                        "field": "log_type"
+                    },
+                    {
+                        "label": "Interval",
+                        "field": "interval"
+                    },
+                    {
+                        "label": "Index",
+                        "field": "index"
+                    },
+                    {
+                        "label": "Initial look-back (minutes)",
+                        "field": "initial_lookback_minutes"
+                    },
+                    {
+                        "label": "Maximum back-fill (minutes)",
+                        "field": "max_backfill_minutes"
+                    },
+                    {
+                        "label": "Status",
+                        "field": "disabled",
+                        "mapping": {
+                            "true": "Inactive",
+                            "false": "Active"
+                        }
+                    }
+                ]
+            },
+            "services": [
+                {
+                    "name": "event_collector",
+                    "title": "Radware CWAAP events",
+                    "inputHelperModule": "event_collector_helper",
+                    "entity": [
+                        {
+                            "type": "text",
+                            "label": "Name",
+                            "field": "name",
+                            "help": "A unique name for the data input.",
+                            "required": true,
+                            "validators": [
+                                {
+                                    "type": "regex",
+                                    "errorMsg": "Input Name must begin with a letter and consist exclusively of alphanumeric characters and underscores.",
+                                    "pattern": "^[a-zA-Z]\\w*$"
+                                },
+                                {
+                                    "type": "string",
+                                    "errorMsg": "Length of input name should be between 1 and 100",
+                                    "minLength": 1,
+                                    "maxLength": 100
+                                }
+                            ]
+                        },
+                        {
+                            "type": "text",
+                            "label": "Application Protection ID",
+                            "field": "account_id",
+                            "help": "Cloud portal: Accounts > API Keys > Account ID Details. Sent as the 'context' header on every API call.",
+                            "required": true,
+                            "validators": [
+                                {
+                                    "type": "string",
+                                    "errorMsg": "Length must be between 1 and 200",
+                                    "minLength": 1,
+                                    "maxLength": 200
+                                }
+                            ]
+                        },
+                        {
+                            "type": "text",
+                            "label": "API Key",
+                            "field": "api_key",
+                            "help": "API key created under Accounts > API Keys. Stored encrypted.",
+                            "required": true,
+                            "encrypted": true,
+                            "validators": [
+                                {
+                                    "type": "string",
+                                    "errorMsg": "Length must be between 1 and 8192",
+                                    "minLength": 1,
+                                    "maxLength": 8192
+                                }
+                            ]
+                        },
+                        {
+                            "type": "multipleSelect",
+                            "label": "Log types",
+                            "field": "log_type",
+                            "help": "WAF and WebDDoS are security events from the reporter API; Audit is the portal user-activity log and can be selected on its own.",
+                            "required": true,
+                            "options": {
+                                "delimiter": "~",
+                                "items": [
+                                    {
+                                        "value": "waf",
+                                        "label": "WAF"
+                                    },
+                                    {
+                                        "value": "webddos",
+                                        "label": "WebDDoS"
+                                    },
+                                    {
+                                        "value": "audit",
+                                        "label": "Audit (portal user activity)"
+                                    }
+                                ]
+                            },
+                            "validators": [
+                                {
+                                    "type": "regex",
+                                    "errorMsg": "Select one or more of: WAF, WebDDoS, Audit.",
+                                    "pattern": "^(waf|webddos|audit)(~(waf|webddos|audit))*$"
+                                }
+                            ]
+                        },
+                        {
+                            "type": "interval",
+                            "label": "Interval",
+                            "field": "interval",
+                            "defaultValue": "300",
+                            "help": "Polling interval in seconds. 300 is recommended.",
+                            "required": true,
+                            "options": {
+                                "range": [
+                                    60,
+                                    86400
+                                ]
+                            }
+                        },
+                        {
+                            "type": "index",
+                            "label": "Index",
+                            "field": "index",
+                            "defaultValue": "default"
+                        },
+                        {
+                            "type": "text",
+                            "label": "Initial look-back (minutes)",
+                            "field": "initial_lookback_minutes",
+                            "help": "Optional. History to collect on the FIRST run only, for example 43200 for 30 days when migrating from the legacy collector. Later runs resume from the checkpoint. Audit history is limited to 100 days by the API.",
+                            "required": false,
+                            "validators": [
+                                {
+                                    "type": "regex",
+                                    "errorMsg": "Enter a whole number of minutes or leave empty.",
+                                    "pattern": "^\\d*$"
+                                }
+                            ]
+                        },
+                        {
+                            "type": "text",
+                            "label": "Maximum back-fill (minutes)",
+                            "field": "max_backfill_minutes",
+                            "help": "Optional. Upper bound for any catch-up window (default 1440). Raise it together with the initial look-back when back-filling history.",
+                            "required": false,
+                            "validators": [
+                                {
+                                    "type": "regex",
+                                    "errorMsg": "Enter a whole number of minutes or leave empty.",
+                                    "pattern": "^\\d*$"
+                                }
+                            ]
+                        }
+                    ]
+                }
+            ]
+        },
+        "dashboard": {
+            "panels": [
+                {
+                    "name": "default"
+                }
+            ]
+        }
+    }
+}
