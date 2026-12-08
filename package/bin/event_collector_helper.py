@@ -38,6 +38,10 @@ def _logger(input_name: str) -> logging.Logger:
     return log.Logs().get_logger(LOGGER_NAME)
 
 
+class CheckpointStoreError(Exception):
+    """The KV store holding the checkpoints could not be read or written."""
+
+
 class SplunkHelper:
     """Adapter exposing the Add-on Builder style helper API used by the core module."""
 
@@ -109,17 +113,20 @@ class SplunkHelper:
         return self._checkpointer
 
     def get_check_point(self, key: str):
+        # A missing key returns None. A failure (for example KV store down, HTTP 503) raises:
+        # treating it as "no checkpoint" restarted collection from the look-back (1.0.5).
         try:
             return self._cp().get(key)
         except Exception as exc:
-            self.logger.warning(f"checkpoint read failed for '{key}': {exc}")
-            return None
+            self._checkpointer = None
+            raise CheckpointStoreError(f"checkpoint read failed for '{key}': {exc}") from exc
 
     def save_check_point(self, key: str, value) -> None:
         try:
             self._cp().update(key, value)
         except Exception as exc:
-            self.logger.error(f"checkpoint write failed for '{key}': {exc}")
+            self._checkpointer = None
+            raise CheckpointStoreError(f"checkpoint write failed for '{key}': {exc}") from exc
 
     # ---- HTTP with the add-on proxy settings --------------------------------
     def _proxy_settings(self) -> Optional[Dict[str, str]]:

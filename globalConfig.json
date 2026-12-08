@@ -2,7 +2,7 @@
     "meta": {
         "name": "TA-radware-cwaap-event-collector",
         "restRoot": "TA_radware_cwaap_event_collector",
-        "version": "1.0.4",
+        "version": "1.0.5",
         "displayName": "Radware CWAAP Event Collector",
         "schemaVersion": "0.0.10",
         "supportedPythonVersion": [

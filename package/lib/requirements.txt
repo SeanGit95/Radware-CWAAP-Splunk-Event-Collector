@@ -2,9 +2,18 @@
 # Splunk Enterprise and passes Splunk Cloud vetting without platform binaries.
 # solnlib 7+ pulls in grpcio/OpenTelemetry (compiled), which this add-on does
 # not use; 6.x provides everything the generated UCC code needs.
-splunktaucclib
-splunk-sdk
-solnlib>=6,<7
-# requests 2.33+ uses Python 3.10 syntax; Splunk 9.x/10.0 run add-ons on Python 3.9
-requests>=2.32.4,<2.33
-PySocks
+# requests 2.33+ uses Python 3.10 syntax; Splunk 9.x/10.0 run add-ons on Python 3.9.
+# 1.0.5: every library pinned to the exact version shipped in 1.0.4.
+splunktaucclib==8.2.0
+splunk-sdk==2.1.1
+solnlib==6.3.0
+requests==2.32.5
+PySocks==1.7.1
+certifi==2026.7.22
+charset_normalizer==3.5.1
+defusedxml==0.7.1
+deprecation==2.1.0
+idna==3.19
+packaging==26.3
+sortedcontainers==2.4.0
+urllib3==1.26.20

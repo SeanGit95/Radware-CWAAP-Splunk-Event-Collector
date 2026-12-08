@@ -41,6 +41,36 @@ directly or through the proxy configured under Configuration > Proxy.
 
 Release notes
 -------------
+1.0.5
+- Fixed: WAF events were dropped when one request raised more than one
+  event (for example two violations). Those events share the transaction
+  ID and the timestamp, and the duplicate check kept only one. The check
+  now uses each event's own ID.
+- Fixed: the API returns events with the same timestamp in a different order
+  on each page request, so an event at a page boundary could be skipped (for
+  example 420 of 421 events). The add-on now asks for a stable order, checks
+  each 5-minute slice against the total the API reports, and reads the slice
+  again if an event is missing. A slice that stays short (for example above
+  the API's 10,000 results per query) is logged as a warning.
+- Fixed: when the API kept answering with a rate limit (HTTP 429), a server
+  error or a network error after all retries, the 5-minute slice was
+  skipped and its events were never collected. The run now stops there and
+  the next run continues from the same point.
+- Fixed: the API sometimes returns its rate limit as HTTP 400 (error
+  E0000047). It was treated as a permanent error and the 5-minute slice was
+  skipped. It is now retried like HTTP 429.
+- Fixed: after a quiet period every run read all the empty time since the
+  last event again (for example 70 requests per run after 6 quiet hours),
+  which triggered rate limits. A run now continues from the end of what it
+  read, minus 15 minutes so that events that reach the API late are still
+  collected.
+- Fixed: when the Splunk KV store (where the checkpoints are kept) was
+  unavailable, every run started again from the initial look-back, which
+  indexed events twice and flooded the API. A run now collects nothing and
+  logs an error until the KV store is back, then continues from its
+  checkpoint.
+- Upgrading keeps the inputs and the checkpoint and indexes no event twice.
+
 1.0.4
 - Configuration > Proxy now offers the proxy type (HTTP, SOCKS4, SOCKS5),
   username and password, and remote DNS resolution. 1.0.3 exposed only host

@@ -4,7 +4,7 @@ Source code of the Splunk add-on **Radware CWAAP Event Collector** ([Splunkbase 
 
 The add-on collects Radware Cloud WAAP security events through the Radware Cloud API and indexes them in Splunk as JSON events. It can also collect the portal audit log.
 
-Current version: **1.0.4**. Release notes are in [package/README.txt](package/README.txt).
+Current version: **1.0.5**. Release notes are in [package/README.txt](package/README.txt).
 
 ## What it collects
 
@@ -66,8 +66,11 @@ The package is written to `dist/`, with the AppInspect reports next to it. Add `
 The tests need Python 3.9 or later with `requests`. They use a mocked API and no network.
 
 ```
+python tests/test_collector_1_0_5.py
 python tests/test_collector_1_0_3.py
 ```
+
+`test_collector_1_0_5.py` also runs the published 1.0.4 collector (`tests/fixtures/`) as a control, to show each 1.0.5 fix against the old behaviour.
 
 ## Legacy collector
 
