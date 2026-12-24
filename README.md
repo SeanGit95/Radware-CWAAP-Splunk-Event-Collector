@@ -23,7 +23,7 @@ The configuration before and after a change (the API's `context` field) is not c
 
 ## Install and configure
 
-1. Install the add-on from Splunkbase, or upload the package from the [Releases](https://github.com/SeanGit95/Radware-CWAAP-Splunk-Event-Collector/releases) page.
+1. Install the add-on from Splunkbase, or upload the package from the [Releases](https://github.com/rdwr-seanr/Radware-CWAAP-Splunk-Event-Collector/releases) page.
 2. In the add-on, open **Inputs** and create an input:
    - **Application Protection ID**: in the Cloud portal, Accounts > API Keys > Account ID Details. Needed for WAF and WebDDoS.
    - **Unified Account ID**: on the same page. Needed for the complete portal audit log.
@@ -87,7 +87,7 @@ python tests/test_collector_1_0_3.py
 
 ## Legacy collector
 
-The earlier collector for the legacy Cloud WAF portal (email and password sign-in) is kept on the [Radware-CWAF-Splunk-Collector](https://github.com/SeanGit95/Radware-CWAAP-Splunk-Event-Collector/tree/Radware-CWAF-Splunk-Collector) branch.
+The earlier collector for the legacy Cloud WAF portal (email and password sign-in) is kept on the [Radware-CWAF-Splunk-Collector](https://github.com/rdwr-seanr/Radware-CWAAP-Splunk-Event-Collector/tree/Radware-CWAF-Splunk-Collector) branch.
 
 ## License
 
