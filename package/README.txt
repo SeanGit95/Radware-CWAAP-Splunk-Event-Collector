@@ -6,19 +6,65 @@ Collects Radware Cloud WAAP data through the Radware Cloud API
 
   waf      WAF security events            sourcetype radware:cwaap:waf
   webddos  Web DDoS security events       sourcetype radware:cwaap:webddos
-  audit    Portal user-activity (audit)   sourcetype radware:cwaap:audit
+  audit    Portal audit log               sourcetype radware:cwaap:audit
 
 Configuration
 -------------
 1. In the Radware Cloud portal create an API key under Accounts > API Keys and
-   note the Application Protection ID shown under "Account ID Details".
-2. In Splunk open the add-on, Inputs > Create New Input, and enter the
-   Application Protection ID, the API key and the log types to collect.
-   Audit can be selected on its own.
+   note the two IDs shown under "Account ID Details":
+     Application Protection ID   a UUID. Needed for waf and webddos.
+     Unified Account ID          24 characters. Needed for the complete audit
+                                 log.
+2. In Splunk open the add-on, Inputs > Create New Input, and enter the API key,
+   the log types to collect and the IDs they need. Audit can be selected on its
+   own, and then the Unified Account ID is enough.
 3. Optional: "Initial look-back (minutes)" collects history on the first run
    only (for example 43200 for 30 days); raise "Maximum back-fill (minutes)"
-   to the same value. The audit API serves at most the last 100 days.
+   to the same value. The API keeps about three months of the portal audit log.
 4. Proxy and log level are under Configuration.
+
+The audit log
+-------------
+The IDs of the input decide which audit log it collects.
+
+  With the Unified Account ID   The complete portal audit log: console logins
+  (recommended, from 1.1.0)     and logouts, failed logins, user invitations,
+                                API key creation, change and deletion, and the
+                                configuration changes made in every service.
+                                This is the log of the portal's Audit Logs
+                                page. Source radware:cwaap:audit:portal.
+
+  Without it (as in 1.0.5)      The Application Protection activity log only.
+                                No logins and no API key changes.
+                                Source radware:cwaap:audit.
+
+The field names user, details, userIP, country, user_agent, activity, id and
+event_type work for both at search time.
+
+Not collected: the configuration before and after a change (the API's context
+field). It is large and can hold sensitive settings.
+
+Example searches:
+  sourcetype=radware:cwaap:audit activity=LOGIN status=FAILED
+      | table _time user userIP country details
+  sourcetype=radware:cwaap:audit entityTypeAlias=AccountKey
+      | table _time user activity entityName details
+
+Upgrade from 1.0.5
+------------------
+Install 1.1.0 over 1.0.5. Existing inputs keep collecting exactly what they
+collected before, until you edit them.
+
+To get the complete audit log with an existing input, edit it, enter the
+Unified Account ID and save. The first run then collects the audit log of the
+"Initial look-back" period once. Application Protection changes of that period
+which 1.0.5 already indexed are indexed once more, in the portal format. The
+source field tells the two apart. The waf and webddos checkpoints do not
+change.
+
+Do not collect the same audit log with this add-on and with the Radware CWAAP
+Audit Log Collector (Splunkbase 9741) at the same time. Every record would be
+indexed twice.
 
 Recommended use
 ---------------
@@ -41,6 +87,35 @@ directly or through the proxy configured under Configuration > Proxy.
 
 Release notes
 -------------
+1.1.0
+- New: the Audit log type can collect the complete portal audit log. Enter the
+  new input field Unified Account ID. The input then collects console logins
+  and logouts, failed logins, user invitations, API key creation, change and
+  deletion, and the changes made in every service. Until now Audit held
+  Application Protection changes only.
+- Application Protection ID is no longer required for an input that collects
+  only Audit with a Unified Account ID.
+- The field names user, id, details, activity, userIP and country also work for
+  the new records.
+- Fixed: when the API refused a request (HTTP 401, 403, 400 or 404), 1.0.5 took
+  the period for empty and continued after it. The events of that period were
+  not collected, for example while the API key was disabled. The add-on now
+  reads the period again until the API answers. The API also sends HTTP 403
+  for a short time after too many requests. The add-on then waits and asks
+  again.
+- Fixed: a restart of Splunk in the middle of a run, for example during an
+  upgrade, indexed one page of events (up to 200) twice. Splunk stops the KV
+  store first, and the add-on then wrote events without a saved checkpoint.
+- Fixed: a catch-up over more than five minutes that started exactly on a
+  15-second point (rare, about one in 15,000) missed the last 15 seconds of
+  each five-minute slice of WAF and Web DDoS events.
+- Fixed: Splunk could read a part of an IPv6 address in an event as the time
+  of the event, so the event was indexed with a wrong time (about 1 of 100
+  events with an IPv6 address in our test). The event time is now always the
+  time that Radware reports. Events indexed before the upgrade do not change.
+- Existing inputs, API keys and checkpoints are kept, and an input collects the
+  same log types as before the upgrade.
+
 1.0.5
 - Fixed: WAF events were dropped when one request raised more than one
   event (for example two violations). Those events share the transaction

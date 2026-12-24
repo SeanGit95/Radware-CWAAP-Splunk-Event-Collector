@@ -5,12 +5,14 @@ Runs against mocked HTTP responses only; no network access.
 import importlib.util
 import json
 import os
+import sys
 import time
 from pathlib import Path
 
 # Override with COLLECTOR_MODULE_PATH to test another copy (for example the UCC build output).
 MODULE_PATH = Path(os.environ.get("COLLECTOR_MODULE_PATH") or (
     Path(__file__).resolve().parent.parent / "package" / "bin" / "input_module_event_collector.py"))
+sys.path.insert(0, str(Path(MODULE_PATH).parent))      # the collector imports portal_audit (1.1.0) from its folder
 
 spec = importlib.util.spec_from_file_location("collector", MODULE_PATH)
 collector = importlib.util.module_from_spec(spec)

@@ -3,7 +3,9 @@
 # Radware CWAAP Event Collector - modular-input logic
 #
 # Author : Sean Ramati
-# Updated: 2026-09-02  (1.0.3: audit / user-activity input, duplicate-safe
+# Updated: 2026-12-24  (1.1.0: complete portal audit log with the Unified Account ID,
+#                       see portal_audit.py)
+#          2026-09-02  (1.0.3: audit / user-activity input, duplicate-safe
 #                       checkpoints, initial look-back applied to first run only)
 # ---------------------------------------------------------------------------
 
@@ -13,10 +15,12 @@ import hashlib, json, math, re, time
 from datetime import datetime, timezone
 from typing import Dict, Any, List, Optional, Set, Tuple
 
+import portal_audit
+
 # ----------------------- Configuration constants --------------------------
 API_HOST    = "https://api.radwarecloud.app"
 REPORTS_EXT = f"{API_HOST}/mgmt/monitor/reporter/reports-ext"
-USER_AGENT  = "TA-radware-cwaap-event-collector/1.0.3"
+USER_AGENT  = "TA-radware-cwaap-event-collector/1.1.0"
 
 # Each log type maps to one API endpoint. All endpoints share the same
 # request envelope (criteria / pagination / order) but differ in the time
@@ -54,7 +58,9 @@ LOG_TYPE_MAP: Dict[str, Dict[str, Any]] = {
         "sorting_type": "STRING",
         "chunk_min":    5,
     },
-    # Portal user-activity (audit) log. Same endpoint family the legacy
+    # Audit log of an input without a Unified Account ID: the Application Protection activity
+    # log only. With a Unified Account ID the audit log type is read by portal_audit.py (1.1.0).
+    # Same endpoint family the legacy
     # "Radware CWAF Event Collector" (Splunkbase 5281) used on portal-ng,
     # now served by api.radwarecloud.app with x-api-key / context headers.
     # Low volume, so one-day slices; the API rejects start dates older than
@@ -118,8 +124,8 @@ def _parse_log_types(raw) -> List[str]:
 
 # -------------------------- Validation callback ---------------------------
 def validate_input(helper, definition):
-    if not definition.parameters.get("account_id"):
-        raise ValueError("Account ID must be provided")
+    account_id = str(definition.parameters.get("account_id") or "").strip()
+    unified_id = str(definition.parameters.get("unified_account_id") or "").strip()
     if not definition.parameters.get("api_key"):
         raise ValueError("API Key must be provided")
 
@@ -134,6 +140,16 @@ def validate_input(helper, definition):
             f"Unsupported log_type(s): {', '.join(bad)} "
             f"(valid: {', '.join(LOG_TYPE_MAP)})"
         )
+
+    if unified_id and not portal_audit.HEX24_RE.match(unified_id):
+        raise ValueError("Unified Account ID must be the 24-character Unified Account ID from "
+                         "Account ID Details")
+    if unified_id and "audit" not in log_types:
+        raise ValueError("Unified Account ID is used by the Audit log type only. Select Audit, "
+                         "or leave Unified Account ID empty")
+    if not account_id and (set(log_types) != {"audit"} or not unified_id):
+        raise ValueError("Application Protection ID must be provided. Only an input that collects "
+                         "just Audit with a Unified Account ID can leave it empty")
 
 # ----------------------------- Misc. helpers ------------------------------
 def _d(helper, msg):
@@ -223,8 +239,20 @@ def _is_rate_limit(text) -> bool:
 
 
 class _TransientFailure(Exception):
-    """Retries exhausted on 429, 5xx or a network error. The run must stop so the next
-    run resumes from the checkpoint. Skipping the slice would lose its events (1.0.5)."""
+    """Retries exhausted on 429, 5xx or a network error, or the API refused the request (401, 403).
+    The run must stop so the next run resumes from the checkpoint. Skipping the slice would lose
+    its events (1.0.5; 401 and 403 since 1.1.0)."""
+
+
+def _short(text, limit: int = 300) -> str:
+    """One line of an answer for the log. The API's edge answers with whole HTML pages."""
+    return re.sub(r"\s+", " ", re.sub(r"<[^>]*>", " ", str(text or ""))).strip()[:limit]
+
+
+def _is_edge_refusal(resp) -> bool:
+    """HTTP 403 as an HTML page comes from the protection in front of the API, seen after about
+    100 requests in a few seconds. It is temporary. The API itself answers in JSON."""
+    return resp.status_code == 403 and "<html" in str(resp.text or "").lower()
 
 
 def _post(helper, url, hdrs, body, tout) -> Optional[Dict[str, Any]]:
@@ -251,12 +279,15 @@ def _post(helper, url, hdrs, body, tout) -> Optional[Dict[str, Any]]:
                 helper.log_warning("400 rate-limit (E0000047) - wait 60s")
                 time.sleep(60)
             elif sc == 400:
-                helper.log_error(f"Bad request (400) for {url}: {r.text[:300]}")
+                helper.log_error(f"Bad request (400) for {url}: {_short(r.text)}")
                 return None
+            elif _is_edge_refusal(r):
+                helper.log_warning("403 page from the API (too many requests in a short time) - wait 60s")
+                time.sleep(60)
             elif sc in (401, 403):
                 helper.log_error(f"Authentication/authorization failure ({sc}) for {url}: "
-                                 f"{r.text[:300]} - check API key state, Context and roles")
-                return None
+                                 f"{_short(r.text)} - check API key state, Context and roles")
+                raise _TransientFailure()
             elif sc == 429:
                 wait = int(r.headers.get("Retry-After", "60"))
                 helper.log_warning(f"429 rate-limit - wait {wait}s")
@@ -264,8 +295,10 @@ def _post(helper, url, hdrs, body, tout) -> Optional[Dict[str, Any]]:
             elif sc >= 500:
                 helper.log_warning(f"{sc} server error, retry {n+1}")
             else:
-                helper.log_error(f"{sc} error, body: {r.text[:300]}")
+                helper.log_error(f"{sc} error, body: {_short(r.text)}")
                 return None
+        except _TransientFailure:
+            raise
         except Exception as exc:
             helper.log_warning(f"Request error {exc}, retry {n+1}")
         time.sleep(BACKOFF_BASE_SEC * math.pow(2, n))
@@ -326,6 +359,7 @@ def collect_events(helper, ew):
     init_lb_min  = int(helper.get_arg("initial_lookback_minutes") or 0)
 
     account_id = helper.get_arg("account_id")
+    unified_id = str(helper.get_arg("unified_account_id") or "").strip()
     api_key    = helper.get_arg("api_key")
     hdrs = {
         "X-API-KEY":    api_key,
@@ -340,6 +374,10 @@ def collect_events(helper, ew):
         if cfg is None:
             helper.log_warning(f"[{log_type}] unsupported log_type - skipped "
                                f"(valid: {', '.join(LOG_TYPE_MAP)})")
+            continue
+
+        if log_type == "audit" and unified_id:
+            portal_audit.collect(helper, ew, stanza, unified_id)      # complete portal audit log
             continue
 
         now_ms = int(time.time() * 1000)
@@ -386,21 +424,27 @@ def collect_events(helper, ew):
         stopped, scanned_to, cp_failed = False, None, False
         while start_ms < now_ms and not stopped:
             end_ms = min(start_ms + chunk_min * 60_000 - 1, now_ms)
+            # The reporter API rounds both ends of a time filter down to 15 seconds. A slice that asked
+            # up to one millisecond before such a point missed its last 15 seconds, so a full slice asks
+            # up to the start of the next one. An event at that very point is skipped there by its ID (1.1.0).
+            upper_ms = end_ms if end_ms == now_ms else end_ms + 1
             slices += 1
             # Every event of the slice is read once even if a page boundary moved: ids seen in this
             # slice are skipped, and the slice is read again (up to RECONCILE_READS times) while fewer
             # distinct events than the API's totalHits came back (1.0.5).
             page, slice_seen, slice_total, reads = 0, set(), None, 1
+            refused = False                      # a request of this slice was answered with an error (1.1.0)
             while True:
                 try:
                     body = _post(helper, cfg["endpoint"], hdrs,
-                                 _make_payload(cfg, start_ms, end_ms, page, page_size),
+                                 _make_payload(cfg, start_ms, upper_ms, page, page_size),
                                  timeout_sec)
                 except _TransientFailure:
                     helper.log_error(f"[{log_type}] stopped at {_utc(start_ms)} page {page}; "
                                      f"events from there on are collected by the next run")
                     stopped = True
                     break
+                refused = refused or body is None
                 rows = _extract_rows(body, cfg)
                 if page == 0 and isinstance(body, dict):
                     slice_total = _total_hits(body) if slice_total is None else max(slice_total, _total_hits(body) or 0)
@@ -409,6 +453,15 @@ def collect_events(helper, ew):
                             and reads < RECONCILE_READS):
                         reads, page = reads + 1, 0
                         continue
+                    break
+                # Prove that the checkpoint store still accepts a write before the page is written.
+                # When Splunk stops, the KV store goes first. A page written after that was indexed
+                # again by the next run (1.1.0).
+                try:
+                    _save_checkpoint(helper, stanza, log_type, newest_ts, newest_ids)
+                except Exception as exc:
+                    helper.log_error(f"[{log_type}] {exc} - stopping this run before the next events are written")
+                    stopped = cp_failed = True
                     break
                 for row in rows:
                     evt_ms = _event_ms(row, cfg, end_ms)
@@ -450,7 +503,7 @@ def collect_events(helper, ew):
                 helper.log_warning(f"[{log_type}] slice {_utc(start_ms)}: {len(slice_seen)} of {slice_total} "
                                    f"events returned after {reads} read(s)"
                                    + (" - the API returns at most 10,000 per query" if slice_total > RESULT_WINDOW else ""))
-            if not stopped:
+            if not stopped and not refused:
                 scanned_to = end_ms             # this slice was read completely
             start_ms = end_ms + 1
 

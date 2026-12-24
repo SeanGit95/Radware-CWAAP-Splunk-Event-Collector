@@ -2,7 +2,7 @@
     "meta": {
         "name": "TA-radware-cwaap-event-collector",
         "restRoot": "TA_radware_cwaap_event_collector",
-        "version": "1.0.5",
+        "version": "1.1.0",
         "displayName": "Radware CWAAP Event Collector",
         "schemaVersion": "0.0.10",
         "supportedPythonVersion": [
@@ -33,7 +33,7 @@
         },
         "inputs": {
             "title": "Inputs",
-            "description": "Each input polls one Radware CWAAP account. Select WAF, WebDDoS and/or Audit (portal user-activity log).",
+            "description": "Each input polls one Radware CWAAP account. Select WAF, WebDDoS and/or Audit (portal audit log).",
             "table": {
                 "actions": [
                     "edit",
@@ -70,6 +70,10 @@
                     {
                         "label": "Application Protection ID",
                         "field": "account_id"
+                    },
+                    {
+                        "label": "Unified Account ID",
+                        "field": "unified_account_id"
                     },
                     {
                         "label": "Log types",
@@ -131,14 +135,28 @@
                             "type": "text",
                             "label": "Application Protection ID",
                             "field": "account_id",
-                            "help": "Cloud portal: Accounts > API Keys > Account ID Details. Sent as the 'context' header on every API call.",
-                            "required": true,
+                            "help": "Needed for WAF and WebDDoS, and for Audit without a Unified Account ID. Cloud portal: Accounts > API Keys > Account ID Details > Application Protection ID (a UUID). Sent as the 'context' header.",
+                            "required": false,
                             "validators": [
                                 {
                                     "type": "string",
-                                    "errorMsg": "Length must be between 1 and 200",
-                                    "minLength": 1,
+                                    "errorMsg": "Length must be between 0 and 200",
+                                    "minLength": 0,
                                     "maxLength": 200
+                                }
+                            ]
+                        },
+                        {
+                            "type": "text",
+                            "label": "Unified Account ID",
+                            "field": "unified_account_id",
+                            "help": "For Audit. With this ID the input collects the complete portal audit log: logins, failed logins, API key changes and the changes made in every service. Without it, Audit collects Application Protection changes only. Cloud portal: Accounts > API Keys > Account ID Details > Unified Account ID (24 characters, such as 0123456789abcdef01234567).",
+                            "required": false,
+                            "validators": [
+                                {
+                                    "type": "regex",
+                                    "errorMsg": "Enter the 24-character Unified Account ID (digits and the letters a to f), or leave empty.",
+                                    "pattern": "^([0-9a-fA-F]{24})?$"
                                 }
                             ]
                         },
@@ -162,7 +180,7 @@
                             "type": "multipleSelect",
                             "label": "Log types",
                             "field": "log_type",
-                            "help": "WAF and WebDDoS are security events from the reporter API; Audit is the portal user-activity log and can be selected on its own.",
+                            "help": "WAF and WebDDoS are security events. Audit is the portal audit log and can be selected on its own.",
                             "required": true,
                             "options": {
                                 "delimiter": "~",
@@ -177,7 +195,7 @@
                                     },
                                     {
                                         "value": "audit",
-                                        "label": "Audit (portal user activity)"
+                                        "label": "Audit (portal audit log)"
                                     }
                                 ]
                             },
@@ -213,7 +231,7 @@
                             "type": "text",
                             "label": "Initial look-back (minutes)",
                             "field": "initial_lookback_minutes",
-                            "help": "Optional. History to collect on the FIRST run only, for example 43200 for 30 days when migrating from the legacy collector. Later runs resume from the checkpoint. Audit history is limited to 100 days by the API.",
+                            "help": "Optional. History to collect on the FIRST run only, for example 43200 for 30 days. Later runs resume from the checkpoint. The API keeps about three months of the portal audit log.",
                             "required": false,
                             "validators": [
                                 {
@@ -227,7 +245,7 @@
                             "type": "text",
                             "label": "Maximum back-fill (minutes)",
                             "field": "max_backfill_minutes",
-                            "help": "Optional. Upper bound for any catch-up window (default 1440). Raise it together with the initial look-back when back-filling history.",
+                            "help": "Optional. Upper bound for any catch-up window (default 1440). Raise it together with the initial look-back when back-filling history. The first run of Audit with a Unified Account ID reads the whole look-back without it.",
                             "required": false,
                             "validators": [
                                 {

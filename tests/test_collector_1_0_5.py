@@ -9,12 +9,14 @@ import importlib.machinery
 import importlib.util
 import json
 import os
+import sys
 import time
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 NEW = Path(os.environ.get("COLLECTOR_MODULE_PATH") or
            HERE.parent / "package" / "bin" / "input_module_event_collector.py")
+sys.path.insert(0, str(Path(NEW).parent))      # the collector imports portal_audit (1.1.0) from its folder
 OLD = HERE / "fixtures" / "input_module_event_collector_1_0_4.py"
 
 
